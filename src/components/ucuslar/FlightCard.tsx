@@ -62,6 +62,7 @@ export function FlightCard({ offer, passengers, cheapest, fastest, onSend }: Pro
 
           <LegRow label="Gidiş" leg={offer.outbound} />
           {offer.inbound && <LegRow label="Dönüş" leg={offer.inbound} />}
+          {!offer.inbound && offer.returnDate && <ReturnAtSource date={offer.returnDate} />}
 
           <ServiceTags services={offer.services} />
           {offer.servicesEstimated && (
@@ -76,7 +77,7 @@ export function FlightCard({ offer, passengers, cheapest, fastest, onSend }: Pro
           <div className="flex items-end justify-between gap-2 lg:block lg:text-right">
             <div>
               <p className="text-[11px] font-medium text-ocean-900/50">
-                Toplam · {passengers} yolcu{offer.inbound ? ' · gidiş-dönüş' : ' · tek yön'}
+                Toplam · {passengers} yolcu{offer.inbound || offer.returnDate ? ' · gidiş-dönüş' : ' · tek yön'}
               </p>
               {offer.totalBeforeDiscount != null && (
                 <p className="font-mono text-sm text-ocean-900/40 line-through tabular-nums">
@@ -103,6 +104,15 @@ export function FlightCard({ offer, passengers, cheapest, fastest, onSend }: Pro
             Seyahat Planına Aktar
             <ArrowRightIcon size={16} />
           </button>
+          {offer.verifyUrl && (
+            <a
+              href={offer.verifyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-center text-xs font-semibold text-ocean-700 underline-offset-2 hover:underline">
+              Bileti Kaynağında Doğrula ↗<span className="sr-only"> (Google Flights, yeni sekmede açılır)</span>
+            </a>
+          )}
         </div>
       </div>
     </article>
@@ -123,6 +133,22 @@ export function AirlineBadge({ code, size = 'md' }: { code: AirlineCode; size?: 
 }
 
 const time = (iso: string) => iso.slice(11, 16);
+
+/** Live round trip: the combined fare is known, the return flight is chosen on Google Flights. */
+function ReturnAtSource({ date }: { date: string }) {
+  const label = new Date(`${date}T00:00:00Z`).toLocaleDateString('tr-TR', {
+    day: 'numeric',
+    month: 'short',
+    weekday: 'short',
+    timeZone: 'UTC',
+  });
+  return (
+    <div className="rounded-2xl bg-ocean-50/70 px-3 py-2 text-xs text-ocean-900/70 ring-1 ring-ocean-100">
+      <span className="font-medium text-ocean-900">Dönüş · {label}</span> — fiyat gidiş-dönüş paket bilet fiyatıdır;
+      dönüş uçuş saatini Google Flights’ta seçersin.
+    </div>
+  );
+}
 
 function LegRow({ label, leg }: { label: string; leg: Itinerary }) {
   const plusDays = dayDiff(leg.departAt, leg.arriveAt);

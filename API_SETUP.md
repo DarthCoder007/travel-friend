@@ -18,7 +18,10 @@ Uygulama canlı veri alamadığında hata vermez, örnek verilere geçer. Anahta
 Onun yerine **SerpApi** kullanılıyor. SerpApi, Google Flights ve Google Hotels sonuçlarını tek bir anahtarla JSON olarak verir. Ücretsiz planı kayıt olunca hemen kullanılabilir.
 
 - **Uçuşlar:** Google Flights fiyatları. Yalnızca THY, Pegasus, AJet ve SunExpress uçuşları istenir.
-- **Konaklama:** Google Hotels'teki oteller ve kiralık evler. Kiralık evler Airbnb, Vrbo, Booking.com gibi sitelerden gelir.
+- **Konaklama:** Google Hotels'teki oteller ve kiralık evler. Kiralık evler Vrbo, Booking.com gibi sitelerden gelir.
+- **İsteğe bağlı Airbnb:** `RAPIDAPI_KEY` tanımlıysa kiralık evler doğrudan Airbnb'den gelir (bkz. bölüm 8). Bu durumda otelleri yine SerpApi verir ve ikisi tek listede birleşir.
+
+Bütün isteklerde para birimi `TRY`, ülke `tr`, dil `tr` olarak gönderilir.
 
 ---
 
@@ -44,6 +47,10 @@ SERPAPI_DAILY_LIMIT=
 
 # İsteğe bağlı: /api/cron/* uçlarını korur (Kampanya Radarı yenileme, fiyat alarmı taslağı)
 CRON_SECRET=uzun_rastgele_bir_metin
+
+# İsteğe bağlı: kiralık evleri doğrudan Airbnb'den çekmek için (bölüm 8)
+RAPIDAPI_KEY=buraya_rapidapi_anahtarini_yapistir
+RAPIDAPI_AIRBNB_HOST=airbnb13.p.rapidapi.com
 ```
 
 | Değişken | Zorunlu mu | Açıklama |
@@ -52,6 +59,8 @@ CRON_SECRET=uzun_rastgele_bir_metin
 | `LIVE_DATA` | Hayır | `off` yazılırsa canlı veri kapanır. Demo ve test için kullanışlı. |
 | `SERPAPI_DAILY_LIMIT` | Hayır | Günlük arama tavanı. Varsayılan 8 (ücretsiz planın ayda 250 aramasına denk gelir). Ücretli planda yükselt; `0` sınırı kaldırır. |
 | `CRON_SECRET` | Production'da evet | Cron uçları bu sır olmadan production'da kapalıdır. `openssl rand -hex 32` ile üretebilirsin. |
+| `RAPIDAPI_KEY` | Hayır | RapidAPI anahtarın. `RAPIDAPI_AIRBNB_HOST` ile birlikte tanımlanırsa kiralık evler Airbnb'den gelir. SerpApi anahtarı da gerekir. |
+| `RAPIDAPI_AIRBNB_HOST` | Hayır | Abone olduğun Airbnb API'sinin adresi, ör. `airbnb13.p.rapidapi.com`. Güvenlik için yalnızca `*.p.rapidapi.com` adresleri kabul edilir. |
 
 **Önemli:**
 - `.env.local` dosyası `.gitignore` sayesinde Git'e girmez. Anahtarı asla commit'leme, ekran görüntüsünde paylaşma ya da `NEXT_PUBLIC_` önekiyle tanımlama. Bu önek değişkeni tarayıcıya gönderir.
@@ -80,8 +89,8 @@ CRON_SECRET=uzun_rastgele_bir_metin
 | İşlem | SerpApi araması |
 | --- | --- |
 | Tek yön uçuş araması | 1 |
-| Gidiş-dönüş uçuş araması | 2 (gidiş ve dönüş ayrı aranır) |
-| Konaklama araması | 2 (oteller + kiralık evler) |
+| Gidiş-dönüş uçuş araması | 1 (havayolunun gidiş-dönüş paket fiyatı tek aramada gelir) |
+| Konaklama araması | 2 (oteller + kiralık evler); Airbnb açıksa 1 SerpApi + 1 RapidAPI isteği |
 | Aynı aramayı 2 saat içinde tekrarlamak | 0 (sunucu önbelleği) |
 | Kayıtlı rota fiyat kontrolü (Bildirim Merkezi) | Uçuş aramasıyla aynı; önbellekteyse 0 |
 
@@ -130,10 +139,18 @@ Yanıttaki `"source"` alanı `"live"` ya da `"mock"` değerini alır. Örnek ver
 
 ## 7. Canlı veride bilinmesi gerekenler
 
-- **Gidiş-dönüş fiyatı:** İki tek yön biletin toplamı olarak hesaplanır. Her gidiş uçuşu, aynı havayolunun en ucuz dönüşüyle eşleşir. Havayolunun gidiş-dönüş bileti bazen bu toplamdan biraz farklı olabilir.
+- **Gidiş-dönüş fiyatı:** Havayolunun gerçek gidiş-dönüş paket fiyatıdır (tek aramada gelir). Google bu aramada dönüş uçuşunun saatlerini vermez; kartta dönüş tarihi yazar, dönüş uçuşunu Google Flights'ta seçersin. Dönüş saatlerini de göstermek her uçuş için ayrı bir arama gerektirirdi.
+- **Bileti Kaynağında Doğrula ↗:** Her uçuş kartının altındaki bu link, aynı aramanın Google Flights sayfasını açar. Örnek veride de aynı rota ve tarihler için gerçek Google Flights araması açılır.
+- **Fiyat toplamı:** Google'ın uçuş fiyatı tüm yolcuların toplamıdır (2 yetişkin = 2 × 1 yetişkin; canlı API ile doğrulandı).
 - **Bagaj ve hizmetler:** Google Flights bunları vermez. Kartlarda havayolunun temel tarife kuralı gösterilir ve "satın almadan önce kontrol et" notu çıkar.
 - **Çocuklu aramalar:** "Yetişkin başı" fiyat tahminidir. Toplam fiyat Google'ın verdiği tutardır.
 - **Kampanyalar:** Kampanya Radarı'ndaki kampanyalar örnek veridir. Canlı fiyatlara indirim uygulamaz.
+- **Konaklama fiyat şeffaflığı:** Kartta yalnızca kaynağın açıkça söylediği gösterilir.
+  - Yeşil **Net Toplam Fiyat (Vergi & Temizlik Dahil)**: Airbnb fiyat dökümünde temizlik ücreti ve vergi satırı varsa.
+  - Yeşil **Net Toplam Fiyat (Vergiler Dahil)**: Google vergi sonrası fiyatı ayrıca verirse (oteller).
+  - "Temizlik ücreti dahil · vergiler kaynakta netleşir": Airbnb toplamı var ama vergi satırı yoksa.
+  - "Vergi ve ek ücretler kaynakta netleşir": Kaynak bir şey söylemiyorsa. `gl=tr` ile Google Hotels vergi ayrımını göndermediği için Google kaynaklı ilanların çoğunda bu not görünür.
+- **Fotoğraflar:** Google Hotels ve Airbnb fotoğrafları gösterilir. Fotoğraf yoksa ya da yüklenemezse kart ikonlu renkli görünüme döner.
 - **Konaklama:**
   - Google Hotels'te oda sayısı parametresi yoktur. Birden fazla oda için grup odalara bölünerek aranır ve oda fiyatı oda sayısıyla çarpılır.
   - Merkeze uzaklık bilinmediği için gösterilmez.
@@ -143,17 +160,33 @@ Yanıttaki `"source"` alanı `"live"` ya da `"mock"` değerini alır. Örnek ver
 
 ---
 
-## 8. İsteğe bağlı: RapidAPI anahtarı
+## 8. İsteğe bağlı: Airbnb (RapidAPI)
 
-Kod şu an **yalnızca SerpApi'ye bağlı**. RapidAPI için bir bağlantı yazılmadı. RapidAPI'deki Booking.com ve Airbnb API'lerinin çoğu resmi değildir; üçüncü taraflarca sunulur ve yanıt biçimleri API'den API'ye değişir. Doğrulanmamış bir biçime göre kod yazmak yerine, kullanmak istediğin API'yi seçtiğinde ona göre bir bağlantı eklenebilir. Kodda yeri hazır: `src/lib/stays/live/` klasörüne yeni bir eşleyici eklenir ve `src/app/api/accommodations/route.ts` içinde seçilir.
+Bu ayar açıkken kiralık evler doğrudan Airbnb'den gelir. Kartlarda şunlar görünür:
+- gerçek fotoğraflar,
+- yatak odası, yatak ve banyo sayısı,
+- Süper Ev Sahibi bilgisi,
+- temizlik ücreti dahil toplam fiyat,
+- tarihlerle birlikte ilana giden Airbnb linki.
 
-Anahtarı şimdiden almak istersen:
+Oteller yine SerpApi'den gelir. Bu ayar çalışması için SerpApi anahtarı da gerekir.
+
+**Önemli:** RapidAPI'deki Airbnb API'leri Airbnb'nin resmi API'si değildir; üçüncü taraflarca sunulur. Adaptör "Airbnb13" tarzı `GET /search-location` uç noktasına göre yazıldı, ama gerçek bir anahtarla **henüz denenmedi**.
+- Yanıt okunamazsa, anahtar geçersizse veya kota dolarsa uygulama bozulmaz; kiralık evler Google Hotels'ten gelir ve terminalde nedeni yazar.
+- Başka bir Airbnb API'si seçersen yalnızca `src/lib/stays/live/airbnbRapid.ts` içindeki `parseResult` uyarlanır. Geliştirme modunda terminal, ilk ilanın alan adlarını `[airbnb] ilk ilan alanları:` satırında gösterir; bu, uyarlamayı kolaylaştırır.
+
+Anahtarı almak için:
 
 1. **https://rapidapi.com** adresinde **Sign Up** ile hesap aç ve e-postanı doğrula.
-2. Üstteki arama kutusuna kullanmak istediğin API'yi yaz (ör. "Booking.com") ve API'nin sayfasını aç. API'yi kimin sunduğuna ve son güncelleme tarihine dikkat et.
+2. Arama kutusuna **Airbnb13** (veya kullanmak istediğin Airbnb API'sini) yaz ve API'nin sayfasını aç. Son güncelleme tarihine ve kullanıcı yorumlarına bak; çalışmayan API'ler de listede kalabiliyor.
 3. **Pricing** sekmesinden ücretsiz **Basic** planına **Subscribe** ol. Bazı API'ler ücretsiz planda da kart bilgisi ister; aylık istek limitini not et.
-4. **Endpoints** (Playground) sekmesinde, örnek isteğin başlıklarında `X-RapidAPI-Key` değerini göreceksin. Bu senin anahtarındır. Aynı anahtar RapidAPI panelinde **Apps → (uygulaman) → Authorization** altında da bulunur.
-5. `.env.local` dosyasına `RAPIDAPI_KEY=anahtarin` olarak ekle. Bu değişkeni şu an hiçbir kod okumuyor; bağlantı yazıldığında kullanılacak.
+4. **Endpoints** (Playground) sekmesinde, örnek isteğin başlıklarında iki değer göreceksin:
+   - `X-RapidAPI-Key`: senin anahtarın → `RAPIDAPI_KEY`
+   - `X-RapidAPI-Host`: API'nin adresi (ör. `airbnb13.p.rapidapi.com`) → `RAPIDAPI_AIRBNB_HOST`
+5. İkisini `.env.local` dosyasına ekle ve sunucuyu yeniden başlat.
+6. Bir konaklama araması yap. Kartlarda kırmızı **Airbnb** etiketi ve "Fiyat kaynağı: Airbnb" yazısı görünmeli. Görünmüyorsa terminaldeki `[api/accommodations] Airbnb (RapidAPI) …` satırı nedenini söyler.
+
+Airbnb istekleri de 2 saat önbelleğe alınır; "geçersiz anahtar" veya "kota doldu" yanıtından sonra 30 dakika denenmez.
 
 ---
 

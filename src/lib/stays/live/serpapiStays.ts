@@ -1,27 +1,31 @@
 /**
- * Live stays: SerpApi "google_hotels" engine → `StayOffer`.
- * SERVER ONLY — used by src/app/api/accommodations/route.ts.
+ * Live stays — SERVER ONLY, used by src/app/api/accommodations/route.ts.
  *
- * One search spends 2 SerpApi searches: hotels + vacation rentals
- * (`vacation_rentals=true`, Google's listings from Airbnb, Vrbo, Booking…).
- * If the rentals call fails, hotels are still shown (and vice versa).
+ * Hotels always come from SerpApi "google_hotels". Rentals come from:
+ *   1. Airbnb via RapidAPI, when RAPIDAPI_KEY + RAPIDAPI_AIRBNB_HOST are set
+ *      (real photos, rooms/beds, cleaning fee, direct Airbnb link);
+ *   2. otherwise, or if that fails, Google Hotels vacation rentals
+ *      (`vacation_rentals=true`: Vrbo, Booking, local agencies…).
+ * Both end up in one list.
  *
- * Mapping notes
+ * Mapping notes (checked against live responses with hl=tr, gl=tr, TRY)
  * - Google Hotels has no "rooms" parameter. For N rooms we search with the
  *   group split per room (ceil) and multiply the room price by N.
- * - Prices are `lowest` (incl. taxes and fees where Google knows them), in TRY.
+ * - Prices are `lowest`, in TRY. With gl=tr Google doesn't split taxes out,
+ *   so nothing is claimed about taxes unless an after-tax figure is present.
+ * - Amenities arrive mixed: English for hotels, Turkish for rentals.
  * - Google's 0–5 rating becomes the app's 0–10 scale (×2). Listings without a
  *   rating or a price are skipped.
- * - Free cancellation is only known when Google says so; the card then does
- *   not claim "İade edilemez" for live listings.
  */
 import { daysBetween } from '@/lib/dates';
+import { airbnbProviderEnabled, logRapidFailure } from '@/lib/server/rapidapi';
 import { serpSearch, type SerpResult } from '@/lib/server/serpapi';
 import { findStayCity } from '../cities';
-import { ACCENTS } from '../mock/generator';
-import type { AirbnbType, Listing, StayCity, StayFeature, StayOffer, StayQuery } from '../types';
+import type { Listing, StayCity, StayOffer, StayQuery } from '../types';
+import { searchAirbnb } from './airbnbRapid';
+import { accentFor, countIn, featuresFromAmenities, photoUrls, rentalType, safeUrl } from './shared';
 
-type Rate = { extracted_lowest?: number };
+type Rate = { extracted_lowest?: number; extracted_after_taxes_fees?: number };
 type Property = {
   type?: string;
   name?: string;
@@ -35,6 +39,7 @@ type Property = {
   amenities?: string[];
   essential_info?: string[];
   free_cancellation?: boolean;
+  images?: { thumbnail?: string; original_image?: string }[];
   prices?: { source?: string; free_cancellation?: boolean }[];
 };
 
@@ -53,7 +58,7 @@ export async function searchLiveStays(q: StayQuery): Promise<LiveStays> {
     check_out_date: q.checkOut,
     currency: 'TRY',
     gl: 'tr',
-    hl: 'en', // English amenity names are what we parse below
+    hl: 'tr',
   };
   const guests = (adults: number, children: number) => ({
     adults: String(adults),
@@ -61,31 +66,43 @@ export async function searchLiveStays(q: StayQuery): Promise<LiveStays> {
     // Ages are required when children > 0; the form doesn't ask, so assume 8.
     ...(children > 0 ? { children_ages: Array(children).fill('8').join(',') } : {}),
   });
+  const googleRentals = () => serpSearch({ ...base, ...guests(q.adults, q.children), vacation_rentals: 'true' });
 
-  const [hotels, rentals] = await Promise.all([
+  const useAirbnb = airbnbProviderEnabled();
+  const [hotels, airbnb] = await Promise.all([
     serpSearch({ ...base, ...guests(perRoomAdults, perRoomChildren) }),
-    serpSearch({ ...base, ...guests(q.adults, q.children), vacation_rentals: 'true' }),
+    useAirbnb ? searchAirbnb(q, city, nights) : null,
   ]);
-  if (!hotels.ok && !rentals.ok) return hotels;
+
+  let airbnbOffers: StayOffer[] | null = null;
+  if (airbnb?.ok && airbnb.offers.length > 0) airbnbOffers = airbnb.offers;
+  else if (airbnb && !airbnb.ok) logRapidFailure('api/accommodations', airbnb);
+  else if (airbnb?.ok) console.warn('[api/accommodations] Airbnb (RapidAPI) yanıtında ilan bulunamadı; Google kiralık evlerine geçildi.');
+
+  const rentals = airbnbOffers ? null : await googleRentals();
+  if (!hotels.ok && !airbnbOffers && !rentals?.ok) return hotels;
 
   const offers: StayOffer[] = [];
   const seen = new Set<string>();
-  const add = (res: SerpResult, rental: boolean) => {
-    if (!res.ok) return;
-    const list = Array.isArray(res.data.properties) ? (res.data.properties as Property[]) : [];
-    for (const p of list) {
-      const offer = toOffer(p, rental, city, q, nights, perRoomAdults + perRoomChildren);
-      if (!offer || seen.has(offer.listing.id)) continue;
-      seen.add(offer.listing.id);
-      offers.push(offer);
-    }
+  const push = (o: StayOffer | null) => {
+    if (!o || seen.has(o.listing.id)) return;
+    seen.add(o.listing.id);
+    offers.push(o);
   };
-  add(hotels, false);
-  add(rentals, true);
+  const props = (res: SerpResult | null) =>
+    res?.ok && Array.isArray(res.data.properties) ? (res.data.properties as Property[]) : [];
+
+  for (const p of props(hotels)) {
+    // With Airbnb on, rentals come from Airbnb only: keep the hotel search's hotels.
+    if (airbnbOffers && p.type === 'vacation rental') continue;
+    push(fromGoogle(p, false, city, q, nights, perRoomAdults + perRoomChildren));
+  }
+  for (const o of airbnbOffers ?? []) push(o);
+  for (const p of props(rentals)) push(fromGoogle(p, true, city, q, nights, perRoomAdults + perRoomChildren));
   return { ok: true, offers };
 }
 
-function toOffer(
+function fromGoogle(
   p: Property,
   rental: boolean,
   city: StayCity,
@@ -100,30 +117,33 @@ function toOffer(
   const units = isRental ? 1 : q.rooms;
   const unitTotal = p.total_rate?.extracted_lowest ?? nightly * nights;
   const total = Math.round(unitTotal * units);
-  const amenities = (p.amenities ?? []).map((a) => a.toLowerCase());
-  const info = (p.essential_info ?? []).join(' · ').toLowerCase();
+  const info = (p.essential_info ?? []).join(' · ');
   const stars = p.extracted_hotel_class;
 
-  const features: StayFeature[] = [];
-  const has = (re: RegExp) => amenities.some((a) => re.test(a));
-  if (p.free_cancellation || p.prices?.some((x) => x.free_cancellation)) features.push('freeCancellation');
-  if (has(/^(free )?breakfast$|free breakfast/)) features.push('breakfast');
-  if (has(/wi-?fi/)) features.push('wifi');
-  if (has(/pool/)) features.push('pool');
-  if (has(/kitchen/)) features.push('kitchen');
-  if (has(/parking/)) features.push('parking');
-  if (has(/air conditioning/)) features.push('airConditioning');
+  const features = featuresFromAmenities(p.amenities ?? []);
+  if (p.free_cancellation || p.prices?.some((x) => x.free_cancellation)) features.unshift('freeCancellation');
 
-  const sleeps = Number(info.match(/sleeps (\d+)/)?.[1]);
-  const bedrooms = Number(info.match(/(\d+) bedrooms?/)?.[1]);
-  const maxGuests = isRental ? (sleeps || q.adults + q.children) : guestsPerRoom;
+  const sleeps = countIn(info, /(\d+)\s*kişilik/i) ?? countIn(info, /sleeps\s*(\d+)/i);
+  const bedrooms = countIn(info, /(\d+)\s*(?:yatak odası|bedrooms?)/i);
+  const beds = countIn(info, /(\d+)\s*(?:yatak(?! odası)|beds?\b)/i);
+  const bathrooms = countIn(info, /(\d+)\s*(?:banyo|bathrooms?)/i);
+  const maxGuests = isRental ? (sleeps ?? q.adults + q.children) : guestsPerRoom;
+  const apart = /apart|suites/i.test(p.name);
 
   const id = `live-${p.property_token ?? `${city.id}-${p.name}`}`;
   const listing: Listing = {
     id,
     provider: isRental ? 'airbnb' : 'hotel',
-    type: isRental ? rentalType(info) : stars === 5 ? '5 Yıldızlı Otel' : stars === 4 ? '4 Yıldızlı Otel' : /apart|suites/i.test(p.name) ? 'Apart Otel' : 'Butik Otel',
-    typeLabel: isRental ? undefined : stars && stars < 4 ? `${stars} Yıldızlı Otel` : !stars && !/apart|suites/i.test(p.name) ? 'Otel' : undefined,
+    type: isRental
+      ? rentalType(`${info} ${p.name}`)
+      : stars === 5
+        ? '5 Yıldızlı Otel'
+        : stars === 4
+          ? '4 Yıldızlı Otel'
+          : apart
+            ? 'Apart Otel'
+            : 'Butik Otel',
+    typeLabel: isRental || stars === 4 || stars === 5 ? undefined : stars ? `${stars} Yıldızlı Otel` : apart ? undefined : 'Otel',
     name: p.name,
     cityId: city.id,
     neighborhood: city.name,
@@ -134,13 +154,17 @@ function toOffer(
     features,
     maxGuests,
     maxAdults: maxGuests,
-    bedrooms: bedrooms || 1,
+    bedrooms: bedrooms ?? 1,
+    beds,
+    bathrooms,
     baseNightly: nightly,
     cleaningFee: 0,
-    accent: ACCENTS[hash(id) % ACCENTS.length],
+    accent: accentFor(id),
     live: { sourceName: p.prices?.[0]?.source ?? 'Google Hotels', url: safeUrl(p.link) },
+    photos: photoUrls(p.images ?? [], (i) => (i as { thumbnail?: string }).thumbnail),
   };
 
+  const taxesKnown = p.total_rate?.extracted_after_taxes_fees != null || p.rate_per_night?.extracted_after_taxes_fees != null;
   return {
     listing,
     nights,
@@ -151,31 +175,6 @@ function toOffer(
     totalPrice: total,
     currency: 'TRY',
     left: null,
+    priceIncludes: taxesKnown ? { taxes: true, cleaning: !isRental } : undefined,
   };
-}
-
-function rentalType(info: string): AirbnbType {
-  if (/villa/.test(info)) return 'Villa';
-  if (/bungalow/.test(info)) return 'Bungalov';
-  if (/cabin|chalet/.test(info)) return 'Dağ Evi';
-  if (/cave/.test(info)) return 'Mağara Ev';
-  if (/loft/.test(info)) return 'Loft';
-  if (/studio/.test(info)) return 'Stüdyo';
-  if (/house|home|cottage/.test(info)) return 'Müstakil Ev';
-  return 'Daire';
-}
-
-/** Only http(s) links reach the page. */
-function safeUrl(u: string | undefined): string | undefined {
-  try {
-    return u && /^https?:$/.test(new URL(u).protocol) ? u : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
 }

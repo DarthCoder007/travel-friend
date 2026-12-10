@@ -11,7 +11,7 @@
  * Same query string as the /ucuslar page URL (queryToSearchParams).
  */
 import type { NextRequest } from 'next/server';
-import { queryFromSearchParams, validateQuery } from '@/lib/flights/flightService';
+import { queryFromSearchParams, validateQuery, withVerifyUrl } from '@/lib/flights/flightService';
 import { searchLiveFlights } from '@/lib/flights/live/serpapiFlights';
 import { generateOffers } from '@/lib/flights/mock/generator';
 import type { FlightQuery, FlightSearchResult } from '@/lib/flights/types';
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
   const searchedAt = new Date().toISOString();
   const mock = (notice: string): FlightSearchResult => ({
     query,
-    offers: generateOffers(query),
+    offers: withVerifyUrl(generateOffers(query), query),
     source: 'mock',
     notice,
     searchedAt,

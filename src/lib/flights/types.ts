@@ -64,7 +64,15 @@ export interface FlightOffer {
   /** Live data: services come from the airline's base fare rules, not the ticket. */
   servicesEstimated?: boolean;
   outbound: Itinerary;
+  /** Return legs; null for one-way, and for live round trips (see `returnDate`). */
   inbound: Itinerary | null;
+  /**
+   * Live round trip priced as one combined ticket: the return date is known,
+   * the exact return flight is picked on the source site.
+   */
+  returnDate?: string;
+  /** Where to check this fare (Google Flights search for the same query). */
+  verifyUrl?: string;
   pricePerAdult: number;
   totalPrice: number;
   /** Set when an airline campaign lowered the price. */

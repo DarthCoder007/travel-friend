@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ArrowRightIcon,
   BuildingIcon,
@@ -52,14 +52,14 @@ export function StayCard({ offer, cheapest, topRated, onSend }: Props) {
         cheapest ? 'ring-2 ring-emerald-400' : topRated ? 'ring-2 ring-amber-400' : 'ring-ocean-100'
       }`}>
       <div className="grid sm:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)_14rem]">
-        {/* Photo placeholder */}
-        <div className={`relative flex h-36 items-center justify-center bg-gradient-to-br sm:h-full ${l.accent}`}>
-          <span className="text-white/80">{isAirbnb ? <HomeIcon size={44} /> : <BuildingIcon size={44} />}</span>
+        {/* Photo (live data), or a gradient placeholder */}
+        <div className={`relative flex h-44 items-center justify-center overflow-hidden bg-gradient-to-br sm:h-full sm:min-h-44 ${l.accent}`}>
+          <StayPhoto photos={l.photos ?? []} alt={l.name} icon={isAirbnb ? <HomeIcon size={44} /> : <BuildingIcon size={44} />} />
           <span
             className={`absolute top-3 left-3 rounded-full px-2.5 py-1 text-[11px] font-bold shadow-sm ${
               isAirbnb ? 'bg-rose-500 text-white' : 'bg-ocean-700 text-white'
             }`}>
-            {isAirbnb ? (l.live ? 'Kiralık Ev' : 'Airbnb') : 'Otel'}
+            {isAirbnb ? (!l.live || l.live.sourceName === 'Airbnb' ? 'Airbnb' : 'Kiralık Ev') : 'Otel'}
           </span>
           {(cheapest || topRated) && (
             <div className="absolute bottom-3 left-3 flex flex-wrap gap-1">
@@ -134,7 +134,15 @@ export function StayCard({ offer, cheapest, topRated, onSend }: Props) {
 
           <p className="text-xs text-ocean-900/50">
             {isAirbnb
-              ? `Tüm ev · ${l.bedrooms} yatak odası · en fazla ${l.maxGuests} misafir`
+              ? [
+                  'Tüm ev',
+                  `${l.bedrooms} yatak odası`,
+                  l.beds && `${l.beds} yatak`,
+                  l.bathrooms && `${l.bathrooms} banyo`,
+                  `en fazla ${l.maxGuests} misafir`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
               : `${offer.units} oda · oda başı en fazla ${l.maxGuests} misafir`}
           </p>
           {l.live && (
@@ -170,6 +178,7 @@ export function StayCard({ offer, cheapest, topRated, onSend }: Props) {
               {offer.cleaningFee > 0 && (
                 <p className="text-[11px] text-ocean-900/40">Temizlik ücreti {formatTL(offer.cleaningFee)} dahil</p>
               )}
+              {l.live && <PriceTransparency includes={offer.priceIncludes} rental={isAirbnb} />}
             </div>
             {offer.left != null && <p className="text-xs font-semibold text-coral-600">Son {offer.left} oda</p>}
           </div>
@@ -184,4 +193,54 @@ export function StayCard({ offer, cheapest, topRated, onSend }: Props) {
       </div>
     </article>
   );
+}
+
+/** Tries each photo in turn; when none loads, the gradient + icon stays. */
+function StayPhoto({ photos, alt, icon }: { photos: string[]; alt: string; icon: ReactNode }) {
+  const [index, setIndex] = useState(0);
+  const src = photos[index];
+  return (
+    <>
+      <span className="text-white/80">{icon}</span>
+      {src && (
+        // Remote hosts vary per provider, so a plain <img> instead of next/image.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={src}
+          src={src}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setIndex((i) => i + 1)}
+          className="absolute inset-0 size-full object-cover"
+        />
+      )}
+      {photos.length > 1 && src && (
+        <span className="absolute right-3 bottom-3 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-semibold text-white">
+          {photos.length} fotoğraf
+        </span>
+      )}
+    </>
+  );
+}
+
+/** What the live total includes, only as far as the source tells us. */
+function PriceTransparency({ includes, rental }: { includes: StayOffer['priceIncludes']; rental: boolean }) {
+  if (includes?.taxes && (includes.cleaning || !rental)) {
+    return (
+      <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+        <ShieldCheckIcon size={12} />
+        {rental ? 'Net Toplam Fiyat (Vergi & Temizlik Dahil)' : 'Net Toplam Fiyat (Vergiler Dahil)'}
+      </p>
+    );
+  }
+  if (includes?.cleaning && rental) {
+    return (
+      <p className="mt-1.5 text-[11px] font-medium text-emerald-700">
+        Temizlik ücreti dahil · vergiler kaynakta netleşir
+      </p>
+    );
+  }
+  return <p className="mt-1.5 text-[11px] text-ocean-900/45">Vergi ve ek ücretler kaynakta netleşir</p>;
 }

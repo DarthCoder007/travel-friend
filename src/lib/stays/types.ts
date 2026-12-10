@@ -78,6 +78,10 @@ export interface Listing {
   accent: string;
   /** Live data: where the price comes from and where to check it. */
   live?: { sourceName: string; url?: string };
+  /** Live data: photo URLs (https), best first. The card falls back to the gradient. */
+  photos?: string[];
+  beds?: number;
+  bathrooms?: number;
 }
 
 /** A listing priced for a concrete query. */
@@ -95,6 +99,11 @@ export interface StayOffer {
   currency: 'TRY';
   /** "Son 2 oda" style scarcity hint. */
   left: number | null;
+  /**
+   * Live data: what the source says `totalPrice` includes. Undefined = the
+   * source doesn't say, so the card makes no claim.
+   */
+  priceIncludes?: { taxes: boolean; cleaning: boolean };
 }
 
 export interface StayQuery {

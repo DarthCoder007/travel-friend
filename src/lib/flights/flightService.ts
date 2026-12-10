@@ -45,7 +45,7 @@ export const mockFlightService: FlightService = {
       const timer = setTimeout(() => {
         resolve({
           query,
-          offers: generateOffers(query),
+          offers: withVerifyUrl(generateOffers(query), query),
           source: 'mock',
           searchedAt: new Date().toISOString(),
         });
@@ -87,6 +87,12 @@ const apiFlightService: FlightService = {
   },
 };
 
+/** Sample offers link to the real Google Flights search for the same query. */
+export function withVerifyUrl(offers: FlightOffer[], q: FlightQuery): FlightOffer[] {
+  const verifyUrl = googleFlightsSearchUrl(q);
+  return offers.map((o) => ({ ...o, verifyUrl }));
+}
+
 function withNotice(r: FlightSearchResult, notice: string): FlightSearchResult {
   return { ...r, notice };
 }
@@ -105,7 +111,8 @@ export function toFlightSelection(offer: FlightOffer, query: FlightQuery): Fligh
     from: offer.outbound.from,
     to: offer.outbound.to,
     departAt: offer.outbound.departAt,
-    returnAt: offer.inbound?.departAt ?? null,
+    // Live round trips know only the return date (the flight is picked at the source).
+    returnAt: offer.inbound?.departAt ?? (offer.returnDate ? `${offer.returnDate}T00:00` : null),
     stops: Math.max(offer.outbound.stops, offer.inbound?.stops ?? 0),
     totalPrice: offer.totalPrice,
     passengers: query.adults + query.children,
@@ -117,6 +124,20 @@ export function toFlightSelection(offer: FlightOffer, query: FlightQuery): Fligh
 }
 
 /* ---------------- query <-> URL ---------------- */
+
+/**
+ * Google Flights search for a query, for sample data (live results use the
+ * exact URL SerpApi returns). Google parses the natural-language `q`.
+ */
+export function googleFlightsSearchUrl(q: FlightQuery): string {
+  const from = findPlace(q.from);
+  const to = findPlace(q.to);
+  const text = `Flights from ${from?.airports.join(',') ?? q.from} to ${to?.airports.join(',') ?? q.to} on ${q.departDate}${
+    q.returnDate ? ` through ${q.returnDate}` : ' one way'
+  } ${q.adults} adults${q.children ? ` ${q.children} children` : ''}`;
+  return `https://www.google.com/travel/flights?${new URLSearchParams({ q: text, hl: 'tr', gl: 'tr', curr: 'TRY' })}`;
+}
+
 
 export function queryToSearchParams(q: FlightQuery): URLSearchParams {
   const p = new URLSearchParams({ from: q.from, to: q.to, depart: q.departDate });
