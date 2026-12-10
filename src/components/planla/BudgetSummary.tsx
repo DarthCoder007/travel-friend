@@ -1,7 +1,11 @@
 'use client';
 
-import { useTripPlan } from '@/lib/trip/store';
+import { useState } from 'react';
+import { CheckIcon, PrinterIcon, ShareIcon } from '@/components/icons';
+import { toast } from '@/lib/alerts/toastStore';
 import { formatTL, getRouteName } from '@/lib/trip/calc';
+import { buildShareUrl } from '@/lib/trip/share';
+import { useTripPlan } from '@/lib/trip/store';
 
 const SEGMENTS = [
   { key: 'flight', label: 'Uçuş', color: 'bg-ocean-600' },
@@ -13,6 +17,7 @@ const SEGMENTS = [
 /** Full comparison panel (sidebar on desktop, below the calculator on mobile). */
 export function BudgetSummary() {
   const { state, breakdown } = useTripPlan();
+  const [copied, setCopied] = useState(false);
   if (!breakdown) return null;
 
   const { total, budget, remaining } = breakdown;
@@ -25,6 +30,44 @@ export function BudgetSummary() {
   };
   const scale = Math.max(total, budget ?? 0, 1);
   const usedPct = budget ? Math.round((total / budget) * 100) : null;
+
+  const copyShareLink = async () => {
+    const url = buildShareUrl(state, window.location.origin);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      ok = true;
+    } catch {
+      try {
+        const input = document.createElement('textarea');
+        input.value = url;
+        input.setAttribute('readonly', '');
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        input.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(input);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+      toast({
+        tone: 'success',
+        title: 'Plan linki kopyalandı',
+        body: 'Linki paylaştığın kişi kendi planını ezmeden önizleyip yükleyebilir.',
+      });
+    } else {
+      toast({
+        tone: 'warning',
+        title: 'Link kopyalanamadı',
+        body: 'Tarayıcı pano izni vermedi; adres çubuğundan paylaşmayı dene.',
+      });
+    }
+  };
 
   return (
     <section
@@ -100,6 +143,23 @@ export function BudgetSummary() {
             Yemek henüz hesaba eklenmedi; gerçek toplam daha yüksek olacak.
           </p>
         )}
+
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-ocean-100 pt-4 print:hidden">
+          <button
+            type="button"
+            onClick={copyShareLink}
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-ocean-50 px-3 text-xs font-semibold text-ocean-800 ring-1 ring-ocean-200 transition hover:bg-ocean-100">
+            {copied ? <CheckIcon size={15} className="text-emerald-600" /> : <ShareIcon size={15} />}
+            {copied ? 'Kopyalandı' : 'Linki Kopyala'}
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-ocean-800 ring-1 ring-ocean-200 transition hover:bg-ocean-50">
+            <PrinterIcon size={15} />
+            PDF / Yazdır
+          </button>
+        </div>
       </div>
 
       <ResultBanner remaining={remaining} usedPct={usedPct} />
@@ -141,7 +201,7 @@ export function BudgetStickyBar() {
   const over = remaining != null && remaining < 0;
 
   return (
-    <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 md:bottom-4 lg:hidden">
+    <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 md:bottom-4 lg:hidden print:hidden">
       <a
         href="#butce-ozeti"
         className={`flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-white shadow-xl ${

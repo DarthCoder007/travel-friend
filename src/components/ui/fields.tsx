@@ -29,7 +29,7 @@ export function MoneyInput({
 }: MoneyInputProps) {
   const id = useId();
   return (
-    <div className={className}>
+    <div className={`min-w-0 ${className}`}>
       {label && (
         <label htmlFor={id} className={hideLabel ? 'sr-only' : 'mb-1.5 block text-xs font-medium text-ocean-900/60'}>
           {label}
@@ -47,7 +47,7 @@ export function MoneyInput({
             const digits = e.target.value.replace(/\D/g, '');
             onChange(digits === '' ? null : Math.min(Number(digits), 99_999_999));
           }}
-          className={`w-full rounded-2xl border border-ocean-100 bg-ocean-50/60 pr-10 pl-4 font-mono text-ocean-950 tabular-nums outline-none transition placeholder:text-ocean-900/30 focus:border-ocean-400 focus:bg-white focus:ring-4 focus:ring-ocean-100 ${
+          className={`w-full min-w-0 rounded-2xl border border-ocean-100 bg-ocean-50/60 pr-10 pl-4 font-mono text-ocean-950 tabular-nums outline-none transition placeholder:text-ocean-900/30 focus:border-ocean-400 focus:bg-white focus:ring-4 focus:ring-ocean-100 ${
             size === 'lg' ? 'min-h-14 text-xl font-semibold' : 'min-h-11 text-sm'
           }`}
         />

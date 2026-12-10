@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { checkNewCampaigns } from '@/lib/alerts/campaignWatch';
 import { alertsStore } from '@/lib/alerts/notificationsStore';
 import { checkSavedRoutes } from '@/lib/alerts/priceCheck';
+import { isoDate } from '@/lib/dates';
 import { savedRoutesStore } from '@/lib/flights/savedRoutes';
 
 const MIN = 60_000;
@@ -22,9 +23,14 @@ export function AlertScheduler() {
   useEffect(() => {
     const run = () => {
       if (document.visibilityState !== 'visible') return;
+      const today = isoDate(new Date());
       const { lastPriceCheckAt, lastCampaignCheckAt, followedAirlines } = alertsStore.getState();
-      const hasAlerts = savedRoutesStore.getState().routes.some((r) => r.alert.enabled);
-      if (hasAlerts && olderThan(lastPriceCheckAt, PRICE_EVERY)) checkSavedRoutes().catch(() => {});
+      const hasAlerts = savedRoutesStore
+        .getState()
+        .routes.some((r) => r.alert.enabled && r.query.departDate >= today);
+      if (hasAlerts && olderThan(lastPriceCheckAt, PRICE_EVERY)) {
+        checkSavedRoutes({ onlyAlertEnabled: true }).catch(() => {});
+      }
       if (followedAirlines.length && olderThan(lastCampaignCheckAt, CAMPAIGNS_EVERY)) checkNewCampaigns().catch(() => {});
     };
     const first = setTimeout(run, 4000); // let the page settle first

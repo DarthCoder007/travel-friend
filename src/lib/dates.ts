@@ -25,3 +25,11 @@ export function shortDate(date: string, withWeekday = false): string {
 }
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** True only for real calendar dates in yyyy-mm-dd format (rejects 2027-02-31, 2027-99-99, …). */
+export function isValidIsoDate(value: string): boolean {
+  if (!DATE_RE.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}

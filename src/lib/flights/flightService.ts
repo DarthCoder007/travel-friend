@@ -7,6 +7,7 @@
  * To add another provider, map it to `FlightOffer` next to
  * lib/flights/live/serpapiFlights.ts and choose it in the route.
  */
+import { isValidIsoDate } from '@/lib/dates';
 import type { FlightSelection } from '@/lib/trip/types';
 import { AIRLINES } from './airlines';
 import { generateOffers } from './mock/generator';
@@ -29,8 +30,11 @@ export function validateQuery(q: FlightQuery): string | null {
     return 'Kalkış ve varış aynı şehir olamaz.';
   }
   if (!q.departDate) return 'Gidiş tarihini seç.';
+  if (!isValidIsoDate(q.departDate)) return 'Geçerli bir gidiş tarihi seç.';
+  if (q.returnDate && !isValidIsoDate(q.returnDate)) return 'Geçerli bir dönüş tarihi seç.';
   if (q.returnDate && q.returnDate < q.departDate) return 'Dönüş tarihi gidişten önce olamaz.';
-  if (q.adults < 1) return 'En az bir yetişkin yolcu olmalı.';
+  if (!Number.isInteger(q.adults) || q.adults < 1) return 'En az bir yetişkin yolcu olmalı.';
+  if (!Number.isInteger(q.children) || q.children < 0) return 'Çocuk sayısı geçersiz.';
   if (q.adults + q.children > 9) return 'Tek seferde en fazla 9 yolcu aranabilir.';
   return null;
 }
@@ -148,16 +152,16 @@ export function queryToSearchParams(q: FlightQuery): URLSearchParams {
   return p;
 }
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 /** Parse whatever is in the URL; missing pieces stay undefined. */
 export function queryFromSearchParams(p: URLSearchParams): Partial<FlightQuery> & { oneWay?: boolean } {
   const date = (k: string) => {
     const v = p.get(k);
-    return v && DATE_RE.test(v) ? v : undefined;
+    return v && isValidIsoDate(v) ? v : undefined;
   };
   const int = (k: string, min: number, max: number) => {
-    const n = Number(p.get(k));
+    const raw = p.get(k)?.trim();
+    if (!raw) return undefined;
+    const n = Number(raw);
     return Number.isInteger(n) && n >= min && n <= max ? n : undefined;
   };
   const from = p.get('from') ?? undefined;

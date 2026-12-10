@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useSyncExternalStore } from 'react';
-import { createPersistedStore, isRecord } from '@/lib/store/persistedStore';
+import { createPersistedStore } from '@/lib/store/persistedStore';
 import { computeBreakdown, type Breakdown } from './calc';
+import { sanitizeTripPlan } from './share';
 import { initialTripPlan, tripReducer, type TripAction } from './state';
 import type { FlightSelection, RouteChoice, StaySelection, TripPlanState } from './types';
 
@@ -15,15 +16,7 @@ export const tripPlanStore = createPersistedStore<TripPlanState, TripAction>({
   version: 1,
   initial: initialTripPlan,
   reducer: tripReducer,
-  revive(raw) {
-    if (!isRecord(raw) || !isRecord(raw.params) || !isRecord(raw.lines)) return null;
-    const saved = raw as unknown as TripPlanState;
-    return {
-      params: { ...initialTripPlan.params, ...saved.params },
-      route: saved.route ?? null,
-      lines: { ...initialTripPlan.lines, ...saved.lines },
-    };
-  },
+  revive: sanitizeTripPlan,
 });
 
 export function useTripPlan(): {

@@ -9,7 +9,7 @@
  * `StayOffer` next to lib/stays/live/serpapiStays.ts and choose it in the
  * route. API keys stay on the server.
  */
-import { DATE_RE, daysBetween } from '@/lib/dates';
+import { daysBetween, isValidIsoDate } from '@/lib/dates';
 import type { StaySelection } from '@/lib/trip/types';
 import { findStayCity } from './cities';
 import { generateStayOffers } from './mock/generator';
@@ -25,11 +25,13 @@ export const MAX_NIGHTS = 30;
 export function validateStayQuery(q: StayQuery): string | null {
   if (!findStayCity(q.city)) return 'Şehir veya bölgeyi listeden seç.';
   if (!q.checkIn || !q.checkOut) return 'Giriş ve çıkış tarihlerini seç.';
+  if (!isValidIsoDate(q.checkIn) || !isValidIsoDate(q.checkOut)) return 'Geçerli giriş ve çıkış tarihleri seç.';
   const nights = daysBetween(q.checkIn, q.checkOut);
-  if (nights < 1) return 'Çıkış tarihi girişten en az bir gün sonra olmalı.';
+  if (!Number.isFinite(nights) || nights < 1) return 'Çıkış tarihi girişten en az bir gün sonra olmalı.';
   if (nights > MAX_NIGHTS) return `En fazla ${MAX_NIGHTS} gece aranabilir.`;
-  if (q.adults < 1) return 'En az bir yetişkin olmalı.';
-  if (q.rooms < 1) return 'En az bir oda seç.';
+  if (!Number.isInteger(q.adults) || q.adults < 1) return 'En az bir yetişkin olmalı.';
+  if (!Number.isInteger(q.children) || q.children < 0) return 'Çocuk sayısı geçersiz.';
+  if (!Number.isInteger(q.rooms) || q.rooms < 1) return 'En az bir oda seç.';
   if (q.rooms > q.adults) return 'Her oda için en az bir yetişkin gerekir.';
   return null;
 }
@@ -127,11 +129,13 @@ export function stayQueryToSearchParams(q: StayQuery): URLSearchParams {
 export function stayQueryFromSearchParams(p: URLSearchParams): Partial<StayQuery> {
   const date = (k: string) => {
     const v = p.get(k);
-    return v && DATE_RE.test(v) ? v : undefined;
+    return v && isValidIsoDate(v) ? v : undefined;
   };
   const int = (k: string, min: number, max: number) => {
-    const n = Number(p.get(k));
-    return p.has(k) && Number.isInteger(n) && n >= min && n <= max ? n : undefined;
+    const raw = p.get(k)?.trim();
+    if (!raw) return undefined;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= min && n <= max ? n : undefined;
   };
   const city = p.get('city');
   return {

@@ -50,13 +50,16 @@ let running: Promise<CheckSummary> | null = null;
 /**
  * Re-price saved routes. With `simulateDrop`, skip the search and push each
  * alert's price a little under its target — handy to test the whole chain.
+ * With `onlyAlertEnabled`, skip routes whose alarm is turned off (used by
+ * background checks so muted routes never spend live API quota).
  */
-export function checkSavedRoutes({ simulateDrop = false } = {}): Promise<CheckSummary> {
+export function checkSavedRoutes({ simulateDrop = false, onlyAlertEnabled = false } = {}): Promise<CheckSummary> {
   if (running) return running;
   running = (async () => {
     const today = isoDate(new Date());
     const routes = savedRoutesStore.getState().routes;
     const upcoming = routes.filter((r) => r.query.departDate >= today);
+    const targets = onlyAlertEnabled ? upcoming.filter((r) => r.alert.enabled) : upcoming;
     const at = () => new Date().toISOString();
     let checked = 0;
 
@@ -69,11 +72,11 @@ export function checkSavedRoutes({ simulateDrop = false } = {}): Promise<CheckSu
         checked++;
       }
     } else {
-      const results = await Promise.allSettled(upcoming.map((r) => flightService.search(r.query)));
+      const results = await Promise.allSettled(targets.map((r) => flightService.search(r.query)));
       results.forEach((res, i) => {
         if (res.status !== 'fulfilled' || res.value.offers.length === 0) return;
         const cheapest = Math.min(...res.value.offers.map((o) => o.totalPrice));
-        savedRoutesStore.dispatch({ type: 'recordPrice', id: upcoming[i].id, price: cheapest, at: at() });
+        savedRoutesStore.dispatch({ type: 'recordPrice', id: targets[i].id, price: cheapest, at: at() });
         checked++;
       });
     }

@@ -18,7 +18,7 @@ export function Toaster() {
     <section
       aria-label="Bildirimler"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-stretch gap-2 md:inset-x-auto md:right-6 md:bottom-6 md:w-96">
+      className="pointer-events-none fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[60] flex flex-col items-stretch gap-2 md:inset-x-auto md:right-6 md:bottom-6 md:w-96 print:hidden">
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} />
       ))}

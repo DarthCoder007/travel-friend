@@ -343,14 +343,14 @@ export function BudgetCalculator() {
               {breakdown.extras.items.map((x) => (
                 <li
                   key={x.id}
-                  className="grid grid-cols-[1fr_auto] items-center gap-2 rounded-2xl bg-ocean-50/60 p-2 ring-1 ring-ocean-100 sm:grid-cols-[1.4fr_1fr_8rem_6.5rem_auto]">
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-2xl bg-ocean-50/60 p-2 ring-1 ring-ocean-100 sm:grid-cols-[1.4fr_1fr_8rem_6.5rem_auto]">
                   <input
                     aria-label="Kalem adı"
                     value={x.label}
                     placeholder="Kalem adı"
                     maxLength={40}
                     onChange={(e) => dispatch({ type: 'updateExtra', id: x.id, patch: { label: e.target.value } })}
-                    className="col-span-1 min-h-10 rounded-xl border border-transparent bg-white px-3 text-sm outline-none focus:border-ocean-300 focus:ring-2 focus:ring-ocean-100"
+                    className="col-span-1 min-h-10 min-w-0 w-full rounded-xl border border-transparent bg-white px-3 text-sm outline-none focus:border-ocean-300 focus:ring-2 focus:ring-ocean-100"
                   />
                   <button
                     type="button"
@@ -432,17 +432,17 @@ function LineCard({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-ocean-100 sm:p-6">
+    <section className="min-w-0 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-ocean-100 sm:p-6">
       <header className="mb-4 flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${tone}`}>{icon}</span>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-base font-semibold text-ocean-950">{title}</h3>
             <div className="mt-0.5">{badge}</div>
           </div>
         </div>
         <p
-          className={`font-mono text-lg font-semibold tabular-nums ${
+          className={`shrink-0 font-mono text-lg font-semibold tabular-nums ${
             muted ? 'text-ocean-900/30 line-through decoration-1' : 'text-ocean-950'
           }`}>
           {formatTL(total)}
@@ -454,7 +454,7 @@ function LineCard({
 }
 
 function Formula({ children }: { children: ReactNode }) {
-  return <p className="mt-3 font-mono text-xs text-ocean-900/50">= {children}</p>;
+  return <p className="mt-3 break-words font-mono text-xs text-ocean-900/50">= {children}</p>;
 }
 
 function ResetButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {

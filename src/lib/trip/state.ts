@@ -52,7 +52,9 @@ export type TripAction =
   // Extras
   | { type: 'addExtra'; item: ExtraItem }
   | { type: 'updateExtra'; id: string; patch: Partial<Omit<ExtraItem, 'id'>> }
-  | { type: 'removeExtra'; id: string };
+  | { type: 'removeExtra'; id: string }
+  // Share / import full plan
+  | { type: 'replacePlan'; plan: TripPlanState };
 
 /** Starting cost lines for a freshly picked route. */
 function linesForRoute(route: RouteChoice): CostLines {
@@ -144,6 +146,8 @@ export function tripReducer(state: TripPlanState, action: TripAction): TripPlanS
       };
     case 'removeExtra':
       return { ...state, lines: { ...lines, extras: lines.extras.filter((x) => x.id !== action.id) } };
+    case 'replacePlan':
+      return action.plan;
   }
 }
 
