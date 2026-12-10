@@ -1,26 +1,57 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* Travel Friend palette: ocean blue (trust), white, coral (energy). */
+@theme {
+  --color-ocean-50: #eff8ff;
+  --color-ocean-100: #dbeefe;
+  --color-ocean-200: #bfe2fe;
+  --color-ocean-300: #93cffd;
+  --color-ocean-400: #5fb3f9;
+  --color-ocean-500: #2b8ff0;
+  --color-ocean-600: #1570d6;
+  --color-ocean-700: #0f5aad;
+  --color-ocean-800: #114c8e;
+  --color-ocean-900: #0b2f5a;
+  --color-ocean-950: #071d3a;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-coral-50: #fff4f1;
+  --color-coral-100: #ffe6df;
+  --color-coral-200: #ffcbbd;
+  --color-coral-300: #ffa58e;
+  --color-coral-400: #ff7a5c;
+  --color-coral-500: #f95d3b;
+  --color-coral-600: #e2421f;
+  --color-coral-700: #bc3316;
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #f7fbff;
+  color: var(--color-ocean-950);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
