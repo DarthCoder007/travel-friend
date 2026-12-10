@@ -1,36 +1,47 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ✈️ Travel Friend
 
-## Getting Started
+A travel planning web app for finding **cheap flights and stays from Türkiye**, tracking airline campaigns and building a trip budget, all in one place.
 
-First, run the development server:
+## ✨ Features
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Flight search** – live Google Flights prices (via SerpApi) for Turkish Airlines, Pegasus, AJet and SunExpress, with filters and saved routes
+- **Accommodation search** – hotels and rental homes from Google Hotels, with optional direct Airbnb results
+- **Campaign Radar** – collects airline promotions from airline pages and RSS feeds and flags the relevant ones
+- **Price alerts** – watches saved routes and sends in-app and browser notifications when prices drop
+- **Trip planner** – trip form, route suggestions and a budget calculator with a cost summary
+- **Graceful fallback** – automatically switches to sample data when no API key is set, the daily quota is used up or the provider fails, with a badge showing which data source is live
+
+## 🧠 Engineering Highlights
+
+- Provider layer with a **2-hour server-side cache**, a configurable **daily request cap** and a **30-minute circuit breaker** after quota or auth errors
+- Protected cron endpoints for refreshing campaigns and checking price alerts
+- Clear split between UI components, API routes and service logic (`src/lib/*`)
+
+## 🛠 Tech Stack
+
+Next.js (App Router) · React · TypeScript · Tailwind CSS · SerpApi · RapidAPI (Airbnb)
+
+## 📁 Structure
+
+```
+src/
+├─ app/            # pages (flights, stays, campaigns, planner) and API routes
+├─ components/     # UI by feature (ucuslar, konaklama, kampanyalar, planla, notifications)
+└─ lib/            # services: flights, stays, campaigns, alerts
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 🚀 Getting Started
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install
+cp .env.example .env.local   # add your SerpApi key for live data (optional)
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The app runs with sample data out of the box. See [API_SETUP.md](API_SETUP.md) for live-data setup (in Turkish).
 
-## Learn More
+## © License
 
-To learn more about Next.js, take a look at the following resources:
+Copyright © 2026 Necati Mehmet Yerdelen. **All rights reserved.**
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+This code is published for portfolio and review purposes only. No permission is granted to use, copy, modify or distribute it without the author's prior written consent.
